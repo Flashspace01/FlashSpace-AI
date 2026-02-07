@@ -3,7 +3,7 @@ from langchain_openai import ChatOpenAI
 
 load_dotenv()
 
-## i am krishna
+
 
 def get_llm():
     return ChatOpenAI(
