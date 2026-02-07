@@ -1,4 +1,4 @@
-from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 import os
 
 
@@ -17,5 +17,6 @@ user_prompt = load_prompt(os.path.join(BASE_DIR, "prompts", "user.txt"))
 
 chat_prompt = ChatPromptTemplate.from_messages([
     ("system", system_prompt),
+    MessagesPlaceholder("history"),
     ("human", user_prompt)
 ])
