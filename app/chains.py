@@ -1,20 +1,30 @@
+import logging
+
 from app.llm import get_llm
 from app.prompts import chat_prompt
 from app.memory import get_session_history
 
 from langchain_core.runnables import RunnableWithMessageHistory
 
+logger = logging.getLogger(__name__)
+
 
 def build_chain():
-    llm = get_llm()
 
-    chain = chat_prompt | llm
+    try:
+        llm = get_llm()
 
-    chain_with_memory = RunnableWithMessageHistory(
-        chain,
-        get_session_history,
-        input_messages_key="question",
-        history_messages_key="history",
-    )
+        chain = chat_prompt | llm
 
-    return chain_with_memory
+        chain_with_memory = RunnableWithMessageHistory(
+            chain,
+            get_session_history,
+            input_messages_key="question",
+            history_messages_key="history",
+        )
+
+        return chain_with_memory
+
+    except Exception:
+        logger.exception("Chain build failed")
+        raise RuntimeError("AI chain unavailable")
