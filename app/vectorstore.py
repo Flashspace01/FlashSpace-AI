@@ -116,9 +116,7 @@ def get_embeddings() -> Embeddings:
         return _DummyEmbeddings()
 
 
-# --------------------------------------------------
-# Env Helpers
-# --------------------------------------------------
+
 
 def _env(name: str) -> Optional[str]:
     value = os.getenv(name)

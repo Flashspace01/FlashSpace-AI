@@ -1,5 +1,2 @@
-Context (maybe empty):
-{context}
-
-Question:
+User questions:
 {question}
