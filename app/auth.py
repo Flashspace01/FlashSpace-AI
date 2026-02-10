@@ -4,7 +4,8 @@ from typing import Literal, Optional
 
 import jwt
 from dotenv import load_dotenv
-from fastapi import Header, HTTPException
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -12,6 +13,9 @@ load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 
 Role = Literal["user", "admin", "partner", "affiliate", "sales"]
+
+
+_bearer_scheme = HTTPBearer(auto_error=False)
 
 
 @dataclass(frozen=True)
@@ -42,12 +46,14 @@ def _get_claim(payload: dict, claim_name: str) -> Optional[str]:
 
 
 def _decode_jwt(token: str) -> dict:
-    secret = _required_env("JWT_SECRET")
+    secret = (os.getenv("JWT_SECRET") or "").strip()
+    if not secret:
+        raise HTTPException(status_code=500, detail="Server misconfigured: JWT_SECRET is not set")
     algorithms = [os.getenv("JWT_ALGORITHM", "HS256")]
 
     options = {"verify_signature": True}
-    issuer = os.getenv("JWT_ISSUER")
-    audience = os.getenv("JWT_AUDIENCE")
+    issuer = (os.getenv("JWT_ISSUER") or None)
+    audience = (os.getenv("JWT_AUDIENCE") or None)
 
     try:
         return jwt.decode(
@@ -64,15 +70,13 @@ def _decode_jwt(token: str) -> dict:
         raise HTTPException(status_code=401, detail="Invalid token") from exc
 
 
-def get_auth_context(authorization: str = Header(default="")) -> AuthContext:
-    if not authorization:
+def get_auth_context(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+) -> AuthContext:
+    if credentials is None or not (credentials.credentials or "").strip():
         raise HTTPException(status_code=401, detail="Missing Authorization header")
 
-    parts = authorization.split()
-    if len(parts) != 2 or parts[0].lower() != "bearer":
-        raise HTTPException(status_code=401, detail="Invalid Authorization header")
-
-    token = parts[1]
+    token = credentials.credentials.strip()
     payload = _decode_jwt(token)
 
     user_claim = os.getenv("JWT_USER_CLAIM", "sub")
