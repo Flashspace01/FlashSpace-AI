@@ -1,10 +1,17 @@
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 import os
+import logging
 
+logger = logging.getLogger(__name__)
 
 def load_prompt(file_path: str) -> str:
-    with open(file_path, "r", encoding="utf-8") as f:
-        return f.read().strip()
+
+    try :
+        with open(file_path, "r", encoding="utf-8") as f:
+            return f.read().strip()
+    except Exception:
+        logger.exception(f"Failed loading prompt: {file_path}")
+        raise RuntimeError(f"Prompt unavailable: {os.path.basename(file_path)}")
 
 
 

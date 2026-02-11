@@ -20,3 +20,24 @@ __pycache__/
 .venv/
 ai-agent-backend/venv/
 venv
+
+tt.sql
+
+./tt.sql
+./chat.db
+
+
+.env
+ai-agent-backend/.env
+*.pem
+
+# Local data (do not commit)
+data.json
+
+# Python
+__pycache__/
+*.pyc
+
+# Virtual envs
+.venv/
+ai-agent-backend/venv/
