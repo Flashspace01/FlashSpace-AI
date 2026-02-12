@@ -103,10 +103,7 @@ requests
 requests-toolbelt
 rpds-py
 rsa
-safetensors
-scikit-learn
 scipy
-sentence-transformers
 simsimd
 six
 sniffio
@@ -120,11 +117,9 @@ threadpoolctl
 tiktoken
 tinycss2
 tokenizers
-torch
 tornado
 tqdm
 traitlets
-transformers
 typing-inspection
 typing_extensions
 urllib3

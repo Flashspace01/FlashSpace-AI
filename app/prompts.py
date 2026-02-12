@@ -27,3 +27,17 @@ chat_prompt = ChatPromptTemplate.from_messages([
     MessagesPlaceholder("history"),
     ("human", user_prompt)
 ])
+
+
+# # Backwards-compatible: if a prompt file still references {profile},
+# # provide an empty default so the API doesn't fail.
+# try:
+#     if "profile" in set(getattr(chat_prompt, "input_variables", []) or []):
+#         chat_prompt = chat_prompt.partial(profile="")
+# except Exception:
+#     logger.exception("Failed applying prompt partial defaults")
+
+# try:
+#     logger.info("Prompt variables: %s", getattr(chat_prompt, "input_variables", None))
+# except Exception:
+#     pass

@@ -4,6 +4,7 @@ import logging
 from typing import Optional, List
 
 from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker, Session
 
 from app.models import Base, ChatSession, ChatMessage
@@ -16,10 +17,22 @@ DATABASE_URL = os.getenv(
     "sqlite:///./chat.db"
 )
 
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True,
-)
+_engine_kwargs = {"pool_pre_ping": True}
+if (DATABASE_URL or "").startswith("sqlite"):
+    # Required for FastAPI/uvicorn where sync endpoints run in a threadpool.
+    _engine_kwargs["connect_args"] = {"check_same_thread": False}
+
+engine = create_engine(DATABASE_URL, **_engine_kwargs)
+
+try:
+    url = make_url(DATABASE_URL)
+    if url.drivername.startswith("sqlite") and url.database:
+        db_path = url.database
+        if not os.path.isabs(db_path):
+            db_path = os.path.abspath(db_path)
+        logger.info("SQLite DB path: %s", db_path)
+except Exception:
+    logger.exception("Failed to parse DATABASE_URL")
 
 SessionLocal = sessionmaker(
     autocommit=False,
@@ -58,6 +71,45 @@ def create_session(user_id: str, tenant_id: str) -> str:
     except Exception:
         logger.exception("DB create_session failed")
         return str(uuid.uuid4())
+
+    finally:
+        if db:
+            db.close()
+
+
+def ensure_session(session_id: str, user_id: str, tenant_id: str) -> None:
+    """Ensure a chat session row exists for the given session_id.
+
+    This is useful when session IDs are derived deterministically (e.g. from
+    tenant/user/conversation_id) and we don't want to create a new UUID session
+    on every request.
+    """
+
+    if not (session_id or "").strip():
+        return
+
+    db: Optional[Session] = None
+    try:
+        db = _get_db()
+
+        existing = (
+            db.query(ChatSession)
+            .filter(ChatSession.id == session_id)
+            .first()
+        )
+        if existing is not None:
+            return
+
+        session = ChatSession(
+            id=session_id,
+            user_id=user_id,
+            tenant_id=tenant_id,
+        )
+        db.add(session)
+        db.commit()
+
+    except Exception:
+        logger.exception("DB ensure_session failed")
 
     finally:
         if db:
@@ -114,6 +166,24 @@ def get_session_messages(session_id: str) -> List[ChatMessage]:
         logger.exception("DB get_session_messages failed")
         return []
 
+    finally:
+        if db:
+            db.close()
+
+
+def clear_session_messages(session_id: str) -> None:
+    """Delete all messages for a session."""
+    db: Optional[Session] = None
+    try:
+        db = _get_db()
+        (
+            db.query(ChatMessage)
+            .filter(ChatMessage.session_id == session_id)
+            .delete(synchronize_session=False)
+        )
+        db.commit()
+    except Exception:
+        logger.exception("DB clear_session_messages failed")
     finally:
         if db:
             db.close()

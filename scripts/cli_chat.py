@@ -73,17 +73,21 @@ def main() -> int:
     url = f"{base_url}/chat"
 
     print(f"Target: {url}")
-    print("Commands: exit | quit | :token | :conv <id>")
+    print("Commands: exit | quit | :token | :conv <id> | :session <id> | :session")
 
     token = _normalize_token(str(args.token))
     if not token:
         token = _normalize_token(input("Paste JWT (or 'Bearer <jwt>'): ").strip())
 
     conversation_id = str(args.conversation_id).strip() or "default"
+    session_id: str | None = os.getenv("CLI_SESSION_ID") or None
 
     def _send(query: str) -> int:
+        nonlocal session_id
         headers = {"Authorization": f"Bearer {token}"}
         payload = {"query": query, "conversation_id": conversation_id}
+        if session_id:
+            payload["session_id"] = session_id
         try:
             resp = requests.post(url, json=payload, headers=headers, timeout=60)
         except Exception as exc:
@@ -99,6 +103,10 @@ def main() -> int:
         except Exception:
             print(resp.text)
             return 1
+
+        returned_session_id = (data.get("session_id") or "").strip()
+        if returned_session_id:
+            session_id = returned_session_id
 
         print(data.get("reply", ""))
         return 0
@@ -124,6 +132,17 @@ def main() -> int:
                 conversation_id = parts[1].strip()
             else:
                 print("usage: :conv <conversation_id>")
+            continue
+
+        if query.startswith(":session"):
+            parts = query.split(maxsplit=1)
+            if len(parts) == 1:
+                print(session_id or "(no session_id yet)")
+            elif parts[1].strip():
+                session_id = parts[1].strip()
+                print(f"session_id set: {session_id}")
+            else:
+                print("usage: :session <session_id>")
             continue
 
         _send(query)
