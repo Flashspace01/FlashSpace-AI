@@ -1,35 +1,43 @@
-# =========================
-# Environment & Secrets
-# =========================
+.venv/
 .env
+__pycache__/
+*.pyc
+.idea/
+
+# Secrets
+.env
+ai-agent-backend/.env
 *.pem
 
-# =========================
-# Virtual Environments
-# =========================
-.venv/
-venv/
-ai-agent-backend/venv/
+# Local data (do not commit)
+# data.json
 
-# =========================
-# Python Cache
-# =========================
+# Python
 __pycache__/
 *.pyc
 
-# =========================
-# Database Files
-# =========================
-chat.db
-*.db
+# Virtual envs
+.venv/
+ai-agent-backend/venv/
+venv
 
-# =========================
-# IDE / Editor
-# =========================
-.idea/
-.vscode/
+tt.sql
 
-# =========================
-# Local Data (Optional)
-# =========================
-# data.json
+./tt.sql
+./chat.db
+
+
+.env
+ai-agent-backend/.env
+*.pem
+
+# Local data (do not commit)
+data.json
+
+# Python
+__pycache__/
+*.pyc
+
+# Virtual envs
+.venv/
+ai-agent-backend/venv/

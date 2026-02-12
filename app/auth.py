@@ -1,23 +1,24 @@
 import os
-import logging
 from dataclasses import dataclass
 from typing import Literal, Optional
+import logging
 
 import jwt
 from dotenv import load_dotenv
-from fastapi import Header, HTTPException
-
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 
 logger = logging.getLogger(__name__)
 
-
-
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
+
+
 Role = Literal["user", "admin", "partner", "affiliate", "sales"]
 
 
+_bearer_scheme = HTTPBearer(auto_error=False)
 
 
 @dataclass(frozen=True)
@@ -26,14 +27,15 @@ class AuthContext:
     tenant_id: str
     role: Role
 
+
     @property
     def namespace(self) -> str:
         return f"{self.tenant_id}:{self.role}"
 
 
+
 def _required_env(name: str) -> str:
     value = os.getenv(name)
-
     if not value:
         logger.error(f"Missing env var: {name}")
         raise HTTPException(
@@ -44,16 +46,15 @@ def _required_env(name: str) -> str:
     return value
 
 
+
+
 def _get_claim(payload: dict, claim_name: str) -> Optional[str]:
     try:
         value = payload.get(claim_name)
-
         if value is None:
             return None
-
         if isinstance(value, str):
             return value
-
         return str(value)
 
     except Exception:
@@ -61,16 +62,19 @@ def _get_claim(payload: dict, claim_name: str) -> Optional[str]:
         return None
 
 
+
+
+
+
 def _decode_jwt(token: str) -> dict:
+
+    secret = _required_env("JWT_SECRET").strip()
+    algorithms = [os.getenv("JWT_ALGORITHM", "HS256")]
+    options = {"verify_signature": True}
+    issuer = os.getenv("JWT_ISSUER") or None
+    audience = os.getenv("JWT_AUDIENCE") or None
+
     try:
-        secret = _required_env("JWT_SECRET")
-
-        algorithms = [os.getenv("JWT_ALGORITHM", "HS256")]
-        options = {"verify_signature": True}
-
-        issuer = os.getenv("JWT_ISSUER")
-        audience = os.getenv("JWT_AUDIENCE")
-
         return jwt.decode(
             token,
             secret,
@@ -100,38 +104,24 @@ def _decode_jwt(token: str) -> dict:
 
 
 def get_auth_context(
-    authorization: str = Header(default="")
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
 ) -> AuthContext:
+    if os.getenv("DEV_AUTH_BYPASS", "false").lower() == "true":
+        logger.warning("DEV AUTH BYPASS ENABLED")
+        return AuthContext(
+            user_id=os.getenv("DEV_USER_ID", "dev_user"),
+            tenant_id=os.getenv("DEV_TENANT_ID", "dev_tenant"),
+            role=os.getenv("DEV_ROLE", "admin"),  # type: ignore
+        )
+
+    if credentials is None or not (credentials.credentials or "").strip():
+        raise HTTPException(status_code=401, detail="Missing Authorization header")
+
+    if (credentials.scheme or "").lower() != "bearer":
+        raise HTTPException(status_code=401, detail="Invalid Authorization scheme")
 
     try:
-
-        if os.getenv("DEV_AUTH_BYPASS", "false").lower() == "true":
-            logger.warning("DEV AUTH BYPASS ENABLED")
-
-            return AuthContext(
-                user_id=os.getenv("DEV_USER_ID", "dev_user"),
-                tenant_id=os.getenv("DEV_TENANT_ID", "dev_tenant"),
-                role=os.getenv("DEV_ROLE", "admin"),  # type: ignore
-            )
-
-
-
-        if not authorization:
-            raise HTTPException(
-                status_code=401,
-                detail="Missing Authorization header"
-            )
-
-        parts = authorization.split()
-
-        if len(parts) != 2 or parts[0].lower() != "bearer":
-            raise HTTPException(
-                status_code=401,
-                detail="Invalid Authorization header"
-            )
-
-        token = parts[1]
-
+        token = credentials.credentials.strip()
         payload = _decode_jwt(token)
 
         user_claim = os.getenv("JWT_USER_CLAIM", "sub")
@@ -143,48 +133,27 @@ def get_auth_context(
         role_raw = _get_claim(payload, role_claim)
 
         if not user_id:
-            raise HTTPException(
-                status_code=401,
-                detail=f"Missing claim: {user_claim}"
-            )
-
+            raise HTTPException(status_code=401, detail=f"Missing claim: {user_claim}")
         if not tenant_id:
-            raise HTTPException(
-                status_code=401,
-                detail=f"Missing claim: {tenant_claim}"
-            )
-
+            raise HTTPException(status_code=401, detail=f"Missing claim: {tenant_claim}")
         if not role_raw:
-            raise HTTPException(
-                status_code=401,
-                detail=f"Missing claim: {role_claim}"
-            )
+            raise HTTPException(status_code=401, detail=f"Missing claim: {role_claim}")
 
         role_raw = role_raw.lower()
-
-        allowed_roles: set[str] = {
-            "user", "admin", "partner", "affiliate", "sales"
-        }
-
+        allowed_roles: set[str] = {"user", "admin", "partner", "affiliate", "sales"}
         if role_raw not in allowed_roles:
-            raise HTTPException(
-                status_code=403,
-                detail="Role not allowed"
-            )
+            raise HTTPException(status_code=403, detail="Role not allowed")
 
         return AuthContext(
             user_id=user_id,
             tenant_id=tenant_id,
             role=role_raw,  # type: ignore[arg-type]
         )
-
     except HTTPException:
         raise
-
     except Exception:
         logger.exception("Authentication failed")
+        raise HTTPException(status_code=401, detail="Authentication failed")
 
-        raise HTTPException(
-            status_code=401,
-            detail="Authentication failed"
-        )
+
+
