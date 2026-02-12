@@ -6,7 +6,7 @@ from fastapi import Depends, FastAPI
 from pydantic import BaseModel, Field
 
 from app.chains import build_chain
-from app.session_store import create_session, save_message
+from app.session_store import ensure_session, get_session_messages
 
 from app.auth import AuthContext, get_auth_context
 from app.vectorstore import format_docs, retrieve_with_scores
@@ -34,9 +34,6 @@ class Query(BaseModel):
         description="Optional session ID"
     )
 
-# authentication based on roles / JWT / session management c
-# an be added here to identify users and manage sessions accordingly.
-
 @app.post("/chat")
 def chat(
     data: Query,
@@ -44,15 +41,18 @@ def chat(
 ):
     try:
 
-        # Derive trust-sensitive fields from auth only.
-        session_id = data.session_id
-        
+    
+        session_id = (data.session_id or "").strip()
         if not session_id:
-                    session_id = create_session(
-                        user_id=auth.user_id,
-                        tenant_id=auth.tenant_id
-                    )
-                    logger.info(f"New session created: {session_id}")
+            
+            session_id = f"{auth.tenant_id}:{auth.user_id}:{data.conversation_id}"
+
+        # for backward compatibility, ensure session exists even if session_id is not provided (using conversation_id as part of session_id)
+        ensure_session(
+            session_id=session_id,
+            user_id=auth.user_id,
+            tenant_id=auth.tenant_id,
+        )
 
 
 
@@ -60,14 +60,9 @@ def chat(
         # # session_id = f"{auth.tenant_id}:{auth.user_id}:{data.conversation_id}"
         # session_id = auth.session_id
 
-
-        # Save user message
-        save_message(session_id, "user", data.query)
-
-
-  
-
         logger.info("/chat namespace=%s session_id=%s query=%r", namespace, session_id, data.query)
+
+    
 
         docs = []
         context = ""
@@ -85,12 +80,6 @@ def chat(
             config={"configurable": {"session_id": session_id, "namespace": namespace}}
         )
 
-        reply_text =  response.content
-
-        # Save AI response
-        save_message(session_id, "ai", reply_text)
-
-
         payload = {"reply": response.content, "session_id": session_id}
 
         return payload
@@ -103,5 +92,7 @@ def chat(
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
 
 
